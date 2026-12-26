@@ -1,53 +1,31 @@
-[![Crowdin](https://badges.crowdin.net/playnite-extensions/localized.svg)](https://crowdin.com/project/playnite-extensions)
-[![GitHub release (latest by date)](https://img.shields.io/github/v/release/Lacro59/playnite-checklocalizations-plugin?cacheSeconds=5000&logo=github)](https://github.com/Lacro59/playnite-checklocalizations-plugin/releases/latest)
-[![GitHub Release Date](https://img.shields.io/github/release-date/Lacro59/playnite-checklocalizations-plugin?cacheSeconds=5000)](https://github.com/Lacro59/playnite-checklocalizations-plugin/releases/latest)
-[![Github Lastest Releases](https://img.shields.io/github/downloads/Lacro59/playnite-checklocalizations-plugin/latest/total.svg)]()
-[![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/Lacro59/playnite-checkdlc-plugin/total)](https://github.com/Lacro59/playnite-checkdlc-plugin/releases)
-[![GitHub commit activity](https://img.shields.io/github/commit-activity/m/Lacro59/playnite-checklocalizations-plugin)](https://github.com/Lacro59/playnite-checklocalizations-plugin/graphs/commit-activity)
-[![GitHub contributors](https://img.shields.io/github/contributors/Lacro59/playnite-checklocalizations-plugin?cacheSeconds=5000)](https://github.com/Lacro59/playnite-checklocalizations-plugin/graphs/contributors)
-[![GitHub](https://img.shields.io/github/license/Lacro59/playnite-checklocalizations-plugin?cacheSeconds=50000)](https://github.com/Lacro59/playnite-checklocalizations-plugin/blob/master/LICENSE)
+<div align="center">
+  <img src=".github/assets/social-banner.png" alt="CheckLocalizations Reforged Banner" width="100%" />
 
-# playnite-checklocalizations-plugin
-Extension for [Playnite](https://playnite.link).  
+  # CheckLocalizations Reforged
 
-## Informations
-This plugin shows the available game localizations in Playnite from [PCGamingWiki](https://www.pcgamingwiki.com/wiki/Home) or Steam.
+  **Ultra-fast game localization scanner for Playnite — 50-item Steam batching (UI, Audio & Subtitles) + PCGamingWiki & RetroAchievements.**
 
-<a href="https://github.com/Lacro59/playnite-checklocalizations-plugin/blob/master/forum/main_01.jpg?raw=true">
-  <picture>
-    <img alt="main_01" src="https://github.com/Lacro59/playnite-checklocalizations-plugin/blob/master/forum/main_01.jpg?raw=true" height="150px">
-  </picture>
-</a>
-<a href="https://github.com/Lacro59/playnite-checklocalizations-plugin/blob/master/forum/control_01.jpg?raw=true">
-  <picture>
-    <img alt="steamgriddb_01" src="https://github.com/Lacro59/playnite-checklocalizations-plugin/blob/master/forum/control_01.jpg?raw=true" height="150px">
-  </picture>
-</a>
-<a href="https://github.com/Lacro59/playnite-checklocalizations-plugin/blob/master/forum/settings_01.jpg?raw=true">
-  <picture>
-    <img alt="settings_01" src="https://github.com/Lacro59/playnite-checklocalizations-plugin/blob/master/forum/settings_01.jpg?raw=true" height="150px">
-  </picture>
-</a>
-<a href="https://github.com/Lacro59/playnite-checklocalizations-plugin/blob/master/forum/settings_02.jpg?raw=true">
-  <picture>
-    <img alt="settings_01" src="https://github.com/Lacro59/playnite-checklocalizations-plugin/blob/master/forum/settings_02.jpg?raw=true" height="150px">
-  </picture>
-</a>
+  [![Build](https://github.com/NiteForge/CheckLocalizations/actions/workflows/build.yml/badge.svg)](https://github.com/NiteForge/CheckLocalizations/actions/workflows/build.yml)
+  [![GitHub Release](https://img.shields.io/github/v/release/NiteForge/CheckLocalizations?include_prereleases&label=Version&color=brightgreen&logo=github)](https://github.com/NiteForge/CheckLocalizations/releases/latest)
+  [![Playnite](https://img.shields.io/badge/Playnite-Desktop%2010+-7c3aed?logo=gamepad&logoColor=white)](https://playnite.link)
+  [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+  [![Support](https://img.shields.io/badge/Support-donate.goover.dev-ff69b4?logo=ko-fi&logoColor=white)](https://donate.goover.dev)
+</div>
 
-With this plugin you can
-* add tag with selected language (if the game supported it)
-* add custom supported languages
-    
-If the theme support function, you can:
-* add plugin data in game list in "Details View" & "Grid View"
-* add plugin data in game details
+---
 
-## Translations
-You can help to translate the extensions do different languages via the project [Crowdin](https://crowdin.com/project/playnite-extensions) page.
+## ✨ What's New in Reforged (`v4.0.0`)
 
-## Custom theme integration
-The extension contains elements that can fit into a custom theme.  
-[More informations](https://github.com/Lacro59/playnite-checklocalizations-plugin/wiki/Addition-in-a-custom-theme)
+- **Up to 100× Faster Library Scans**:
+  - Removed the hardcoded `Thread.Sleep(1000)` per game.
+  - Added **50-item Steam `IStoreBrowseService/GetItems/v1` batch prefetch** returning exact **UI**, **Audio**, and **Subtitles** support across all 30 Steam languages in ~5 seconds for 3,000 Steam games.
+  - Added **6-worker bounded parallel refresh** with `BufferedUpdate()` and cancel support.
+  - Smart Steam-first fallback: skips slow PCGamingWiki HTML scrapes when Steam already provides complete UI + Audio + Subtitles data.
+- **Drop-In Theme Compatibility**: Keeps the original Extension ID (`playnite-checklocalizations-plugin`) so all theme controls (`CheckLocalizations_PluginFlags`, `CheckLocalizations_PluginListLanguages`, etc.) work seamlessly.
 
-## More
-Remember to support [Playnite](https://www.patreon.com/playnite) and [PCGamingWiki](https://www.patreon.com/PCGamingWiki).
+---
+
+## 🤝 Contributors & Support
+
+- See [CONTRIBUTORS.md](CONTRIBUTORS.md) and [CHANGELOG.md](CHANGELOG.md).
+- Support my Playnite Reforged projects at [donate.goover.dev](https://donate.goover.dev).

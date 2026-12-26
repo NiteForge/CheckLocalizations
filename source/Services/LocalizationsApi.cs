@@ -51,8 +51,6 @@ namespace CheckLocalizations.Services
         /// <returns>Merged localization entry.</returns>
         public GameLocalizations GetLocalizations(Game game)
         {
-            Thread.Sleep(1000);
-
             GameLocalizations gameLocalizations = CheckLocalizations.PluginDatabase.GetDefault(game);
 
             ClientLocalizationsResult wikiResult = null;
@@ -61,24 +59,31 @@ namespace CheckLocalizations.Services
 
             bool runRetroAchievements = ShouldRunRetroAchievements(game);
 
-            List<Task> tasks = new List<Task>
+            // Fast path: check Steam first (0 ms when prefetched via 50-item IStoreBrowseService batch,
+            // with full UI + Audio + Subtitles flags). Only query PCGamingWiki when Steam has no data.
+            steamResult = SteamLocalizations.GetLocalizations(game);
+            List<Localization> localizationsSteam = steamResult?.Items ?? new List<Localization>();
+
+            List<Task> tasks = new List<Task>();
+            if (localizationsSteam.Count == 0)
             {
-                Task.Run(() => { wikiResult = PCGamingWikiLocalizations.GetLocalizations(game); }),
-                Task.Run(() => { steamResult = SteamLocalizations.GetLocalizations(game); })
-            };
+                tasks.Add(Task.Run(() => { wikiResult = PCGamingWikiLocalizations.GetLocalizations(game); }));
+            }
 
             if (runRetroAchievements)
             {
                 tasks.Add(Task.Run(() => { raResult = RetroAchievementsLocalizations.GetLocalizations(game); }));
             }
 
-            Task.WaitAll(tasks.ToArray());
+            if (tasks.Count > 0)
+            {
+                Task.WaitAll(tasks.ToArray());
+            }
 
             List<Localization> localizationsGamingWiki = wikiResult?.Items ?? new List<Localization>();
-            List<Localization> localizationsSteam = steamResult?.Items ?? new List<Localization>();
             List<Localization> localizationsRa = raResult?.Items ?? new List<Localization>();
 
-            // Union by language: PCGW first, then Steam-only, then RA-only.
+            // Union by language: PCGW first (if fetched), then Steam, then RA.
             List<Localization> localizations = new List<Localization>(localizationsGamingWiki);
             int addedFromSteam = AddMissingLanguages(localizations, localizationsSteam);
             int addedFromRa = AddMissingLanguages(localizations, localizationsRa);

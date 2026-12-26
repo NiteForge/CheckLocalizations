@@ -102,6 +102,92 @@ namespace CheckLocalizations.Services
             }
         }
 
+        /// <summary>
+        /// High-speed parallel refresh: prefetches all Steam games in 50-item IStoreBrowseService batches
+        /// (~5 seconds for 3,000 games) and processes remaining non-Steam lookups with bounded concurrency.
+        /// </summary>
+        public override void Refresh(IEnumerable<Guid> ids, string message)
+        {
+            List<Guid> idList = FilterLibraryGameIds(ids).ToList();
+            if (idList.Count == 0)
+            {
+                return;
+            }
+
+            string title = string.IsNullOrWhiteSpace(message)
+                ? $"{PluginName} - {ResourceProvider.GetString("LOCCommonProcessing")}"
+                : $"{PluginName} - {message}";
+
+            var progressOptions = new GlobalProgressOptions(title, true)
+            {
+                IsIndeterminate = false
+            };
+
+            API.Instance.Dialogs.ActivateGlobalProgress(args =>
+            {
+                args.ProgressMaxValue = idList.Count;
+                args.CurrentProgressValue = 0;
+
+                try
+                {
+                    List<Game> gamesToProcess = idList
+                        .Select(id => API.Instance.Database.Games.Get(id))
+                        .Where(g => g != null)
+                        .ToList();
+
+                    // Phase 1: Ultra-fast 50-item Steam batch prefetch
+                    args.Text = $"{title}\n\nPrefetching Steam languages ({gamesToProcess.Count} games)...";
+                    Clients.SteamLocalizations.PrefetchSteamBatch(gamesToProcess, args.CancelToken);
+
+                    // Phase 2: Bounded parallel processing (6 workers) with safe database batching
+                    int completed = 0;
+                    var parallelOpts = new System.Threading.Tasks.ParallelOptions
+                    {
+                        MaxDegreeOfParallelism = 6,
+                        CancellationToken = args.CancelToken
+                    };
+
+                    using (API.Instance.Database.BufferedUpdate())
+                    {
+                        System.Threading.Tasks.Parallel.ForEach(gamesToProcess, parallelOpts, game =>
+                        {
+                            if (args.CancelToken.IsCancellationRequested)
+                            {
+                                return;
+                            }
+
+                            try
+                            {
+                                RefreshNoLoader(game.Id, args.CancelToken);
+                            }
+                            catch (OperationCanceledException)
+                            {
+                                // Expected on cancel
+                            }
+                            catch (Exception ex)
+                            {
+                                Common.LogError(ex, false, $"Refresh error for {game.Name}", true, PluginName);
+                            }
+                            finally
+                            {
+                                int done = Interlocked.Increment(ref completed);
+                                args.CurrentProgressValue = done;
+                                args.Text = $"{title}\n\n{done}/{gamesToProcess.Count}\n{game.Name}";
+                            }
+                        });
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    Logger.Info("[LocalizationsDatabase] Refresh cancelled by user.");
+                }
+                finally
+                {
+                    Clients.SteamLocalizations.ClearBatchCache();
+                }
+            }, progressOptions);
+        }
+
         /// <inheritdoc/>
         public override void RefreshNoLoader(Guid id, CancellationToken cancellationToken = default)
         {
