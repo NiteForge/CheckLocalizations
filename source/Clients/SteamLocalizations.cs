@@ -126,9 +126,10 @@ namespace CheckLocalizations.Clients
         }
 
         /// <summary>
-        /// Prefetches Steam supported languages for up to thousands of games in 50-item HTTP batches.
+        /// Prefetches Steam supported languages for up to thousands of games in 50-item HTTP batches
+        /// with bounded concurrency and live progress reporting.
         /// </summary>
-        public static void PrefetchSteamBatch(IEnumerable<Game> games, CancellationToken ct = default)
+        public static void PrefetchSteamBatch(IEnumerable<Game> games, CancellationToken ct = default, Action<int, int> onProgress = null)
         {
             if (games == null) return;
 
@@ -145,53 +146,74 @@ namespace CheckLocalizations.Clients
             if (distinctIds.Count == 0) return;
 
             Logger.Info($"[SteamBatch] Prefetching supported languages for {distinctIds.Count} Steam games in 50-item batches...");
-            FetchBrowseBatchSync(distinctIds, ct);
+            FetchBrowseBatchSync(distinctIds, ct, onProgress);
         }
 
-        private static void FetchBrowseBatchSync(List<uint> appIds, CancellationToken ct)
+        private static void FetchBrowseBatchSync(List<uint> appIds, CancellationToken ct, Action<int, int> onProgress = null)
         {
             const int batchSize = 50;
+            var chunks = new List<List<uint>>();
             for (int offset = 0; offset < appIds.Count; offset += batchSize)
             {
-                if (ct.IsCancellationRequested) break;
-                List<uint> chunk = appIds.Skip(offset).Take(batchSize).ToList();
-                if (offset > 0)
-                {
-                    try { Task.Delay(120, ct).GetAwaiter().GetResult(); } catch { break; }
-                }
+                chunks.Add(appIds.Skip(offset).Take(batchSize).ToList());
+            }
 
-                try
-                {
-                    string idsJson = string.Join(",", chunk.Select(id => $"{{\"appid\":{id}}}"));
-                    string inputJson = $"{{\"ids\":[{idsJson}],\"context\":{{\"language\":\"english\",\"country_code\":\"US\"}},\"data_request\":{{\"include_basic_info\":true,\"include_supported_languages\":true}}}}";
-                    string url = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=" + Uri.EscapeDataString(inputJson);
+            int completedBatches = 0;
+            int totalBatches = chunks.Count;
+            var opts = new ParallelOptions
+            {
+                MaxDegreeOfParallelism = 3,
+                CancellationToken = ct
+            };
 
-                    using (HttpResponseMessage resp = BrowseHttp.GetAsync(url, ct).GetAwaiter().GetResult())
+            try
+            {
+                Parallel.ForEach(chunks, opts, chunk =>
+                {
+                    if (ct.IsCancellationRequested) return;
+                    try
                     {
-                        if (!resp.IsSuccessStatusCode) continue;
-                        string body = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
-                        JObject root = JObject.Parse(body);
-                        JArray items = root["response"]?["store_items"] as JArray;
-                        if (items == null) continue;
+                        string idsJson = string.Join(",", chunk.Select(id => $"{{\"appid\":{id}}}"));
+                        string inputJson = $"{{\"ids\":[{idsJson}],\"context\":{{\"language\":\"english\",\"country_code\":\"US\"}},\"data_request\":{{\"include_basic_info\":true,\"include_supported_languages\":true}}}}";
+                        string url = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=" + Uri.EscapeDataString(inputJson);
 
-                        foreach (JToken token in items)
+                        using (HttpResponseMessage resp = BrowseHttp.GetAsync(url, ct).GetAwaiter().GetResult())
                         {
-                            uint id = token["appid"]?.Value<uint>() ?? 0;
-                            if (id == 0) continue;
-
-                            ClientLocalizationsResult res = ParseBrowseLanguages(id, token);
-                            BatchCache[id] = res;
+                            if (resp.IsSuccessStatusCode)
+                            {
+                                string body = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                                JObject root = JObject.Parse(body);
+                                JArray items = root["response"]?["store_items"] as JArray;
+                                if (items != null)
+                                {
+                                    foreach (JToken token in items)
+                                    {
+                                        uint id = token["appid"]?.Value<uint>() ?? 0;
+                                        if (id == 0) continue;
+                                        BatchCache[id] = ParseBrowseLanguages(id, token);
+                                    }
+                                }
+                            }
                         }
                     }
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
-                catch (Exception ex)
-                {
-                    Logger.Warn(ex, $"[SteamBatch] IStoreBrowseService batch failed for {chunk.Count} games.");
-                }
+                    catch (OperationCanceledException)
+                    {
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Warn(ex, $"[SteamBatch] IStoreBrowseService batch failed for {chunk.Count} games.");
+                    }
+                    finally
+                    {
+                        int done = Interlocked.Increment(ref completedBatches);
+                        onProgress?.Invoke(done, totalBatches);
+                    }
+                });
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected on cancel
             }
         }
 

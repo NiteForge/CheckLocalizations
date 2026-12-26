@@ -135,11 +135,18 @@ namespace CheckLocalizations.Services
                         .Where(g => g != null)
                         .ToList();
 
-                    // Phase 1: Ultra-fast 50-item Steam batch prefetch
-                    args.Text = $"{title}\n\nPrefetching Steam languages ({gamesToProcess.Count} games)...";
-                    Clients.SteamLocalizations.PrefetchSteamBatch(gamesToProcess, args.CancelToken);
+                    // Phase 1: Ultra-fast 50-item Steam batch prefetch with live progress bar
+                    args.Text = $"{title}\n\nSteam Batch Prefetch ({gamesToProcess.Count} games)...";
+                    Clients.SteamLocalizations.PrefetchSteamBatch(gamesToProcess, args.CancelToken, (doneBatches, totalBatches) =>
+                    {
+                        args.ProgressMaxValue = totalBatches;
+                        args.CurrentProgressValue = doneBatches;
+                        args.Text = $"{title}\n\nSteam Batch {doneBatches}/{totalBatches}...";
+                    });
 
                     // Phase 2: Bounded parallel processing (6 workers) with safe database batching
+                    args.ProgressMaxValue = gamesToProcess.Count;
+                    args.CurrentProgressValue = 0;
                     int completed = 0;
                     var parallelOpts = new System.Threading.Tasks.ParallelOptions
                     {
