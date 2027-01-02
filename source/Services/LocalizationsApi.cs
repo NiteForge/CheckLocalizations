@@ -64,20 +64,28 @@ namespace CheckLocalizations.Services
             steamResult = SteamLocalizations.GetLocalizations(game);
             List<Localization> localizationsSteam = steamResult?.Items ?? new List<Localization>();
 
-            List<Task> tasks = new List<Task>();
             if (localizationsSteam.Count == 0)
             {
-                tasks.Add(Task.Run(() => { wikiResult = PCGamingWikiLocalizations.GetLocalizations(game); }));
+                try
+                {
+                    wikiResult = PCGamingWikiLocalizations.GetLocalizations(game);
+                }
+                catch (Exception ex)
+                {
+                    Common.LogError(ex, false, $"[LocalizationsApi] PCGamingWiki lookup failed for {game?.Name}", true, CheckLocalizations.PluginDatabase.PluginName);
+                }
             }
 
             if (runRetroAchievements)
             {
-                tasks.Add(Task.Run(() => { raResult = RetroAchievementsLocalizations.GetLocalizations(game); }));
-            }
-
-            if (tasks.Count > 0)
-            {
-                Task.WaitAll(tasks.ToArray());
+                try
+                {
+                    raResult = RetroAchievementsLocalizations.GetLocalizations(game);
+                }
+                catch (Exception ex)
+                {
+                    Common.LogError(ex, false, $"[LocalizationsApi] RetroAchievements lookup failed for {game?.Name}", true, CheckLocalizations.PluginDatabase.PluginName);
+                }
             }
 
             List<Localization> localizationsGamingWiki = wikiResult?.Items ?? new List<Localization>();

@@ -103,8 +103,10 @@ namespace CheckLocalizations.Services
         }
 
         /// <summary>
-        /// High-speed parallel refresh: prefetches all Steam games in 50-item IStoreBrowseService batches
-        /// (~5 seconds for 3,000 games) and processes remaining non-Steam lookups with bounded concurrency.
+        /// High-speed 2-phase refresh: Phase 1 prefetches all Steam games in parallel 50-item IStoreBrowseService batches
+        /// (~5 seconds for 3,000 games) into a thread-safe cache; Phase 2 applies updates and non-Steam lookups sequentially
+        /// inside <c>BufferedUpdate()</c> so Playnite's LiteDB, PluginDatabase, and CommonPluginsStores clients are never
+        /// mutated concurrently.
         /// </summary>
         public override void Refresh(IEnumerable<Guid> ids, string message)
         {
@@ -135,32 +137,31 @@ namespace CheckLocalizations.Services
                         .Where(g => g != null)
                         .ToList();
 
-                    // Phase 1: Ultra-fast 50-item Steam batch prefetch with live progress bar
+                    // Phase 1: Ultra-fast 50-item Steam batch prefetch (pure HttpClient + ConcurrentDictionary)
+                    object progressLock = new object();
                     args.Text = $"{title}\n\nSteam Batch Prefetch ({gamesToProcess.Count} games)...";
                     Clients.SteamLocalizations.PrefetchSteamBatch(gamesToProcess, args.CancelToken, (doneBatches, totalBatches) =>
                     {
-                        args.ProgressMaxValue = totalBatches;
-                        args.CurrentProgressValue = doneBatches;
-                        args.Text = $"{title}\n\nSteam Batch {doneBatches}/{totalBatches}...";
+                        lock (progressLock)
+                        {
+                            args.ProgressMaxValue = totalBatches;
+                            args.CurrentProgressValue = doneBatches;
+                            args.Text = $"{title}\n\nSteam Batch {doneBatches}/{totalBatches}...";
+                        }
                     });
 
-                    // Phase 2: Bounded parallel processing (6 workers) with safe database batching
+                    // Phase 2: Sequential DB & fallback processing (thread-safe for Playnite LiteDB, PluginDatabase & StoreApi)
                     args.ProgressMaxValue = gamesToProcess.Count;
                     args.CurrentProgressValue = 0;
                     int completed = 0;
-                    var parallelOpts = new System.Threading.Tasks.ParallelOptions
-                    {
-                        MaxDegreeOfParallelism = 6,
-                        CancellationToken = args.CancelToken
-                    };
 
                     using (API.Instance.Database.BufferedUpdate())
                     {
-                        System.Threading.Tasks.Parallel.ForEach(gamesToProcess, parallelOpts, game =>
+                        foreach (Game game in gamesToProcess)
                         {
                             if (args.CancelToken.IsCancellationRequested)
                             {
-                                return;
+                                break;
                             }
 
                             try
@@ -169,7 +170,7 @@ namespace CheckLocalizations.Services
                             }
                             catch (OperationCanceledException)
                             {
-                                // Expected on cancel
+                                break;
                             }
                             catch (Exception ex)
                             {
@@ -177,11 +178,11 @@ namespace CheckLocalizations.Services
                             }
                             finally
                             {
-                                int done = Interlocked.Increment(ref completed);
-                                args.CurrentProgressValue = done;
-                                args.Text = $"{title}\n\n{done}/{gamesToProcess.Count}\n{game.Name}";
+                                completed++;
+                                args.CurrentProgressValue = completed;
+                                args.Text = $"{title}\n\n{completed}/{gamesToProcess.Count}\n{game.Name}";
                             }
-                        });
+                        }
                     }
                 }
                 catch (OperationCanceledException)
